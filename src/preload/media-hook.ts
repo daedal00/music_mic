@@ -60,7 +60,7 @@ export function installMediaHook(): void {
     const mine = ++token
     const label = st.sinkLabel
     let id = ''
-    if (label !== null) {
+    if (label) {
       const devices = await navigator.mediaDevices.enumerateDevices()
       if (mine !== token) return
       const d = devices.find(
@@ -91,7 +91,9 @@ export function installMediaHook(): void {
   const lock = (key: string, prop: PropertyDescriptor) =>
     Object.defineProperty(w, key, { configurable: false, enumerable: false, ...prop })
   lock('__musicMicApply', { value: apply, writable: false })
-  lock('__musicMicState', { get: () => Object.freeze({ ...st, tracked: live().length }) })
+  lock('__musicMicState', {
+    get: () => Object.freeze({ ...st, tracked: live().length, playing: live().some((el) => !el.paused && !el.ended) })
+  })
   lock('__musicMicHooked', { value: true, writable: false })
 
   const proto = HTMLMediaElement.prototype

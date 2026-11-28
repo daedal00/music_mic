@@ -6,12 +6,20 @@ export interface DeviceInfo {
 }
 
 const BLACKHOLE = /blackhole\s*2ch/i
+const VIRTUAL = /blackhole|loopback|vb-cable|soundflower/i
+// macOS suffixes every virtual-transport device (incl. Teams' own) with this; not enough to route music or mic to it.
+const VIRTUAL_SUFFIX = /\(virtual\)\s*$/i
 const MULTI_OUTPUT = /multi-output/i
 
 const isAlias = (d: DeviceInfo): boolean => d.deviceId === 'default' || d.deviceId === 'communications'
 
 const find = (devices: DeviceInfo[], kind: DeviceInfo['kind'], re: RegExp): DeviceInfo | null =>
   devices.find((d) => d.kind === kind && !isAlias(d) && re.test(d.label)) ?? null
+
+export const isVirtualLabel = (label: string): boolean => VIRTUAL.test(label)
+
+export const micSinkLabel = (selectedMusicLabel: string, detectedVirtual: string | null): string =>
+  isVirtualLabel(selectedMusicLabel) ? selectedMusicLabel : (detectedVirtual ?? '')
 
 export const findVirtualOutput = (devices: DeviceInfo[]): DeviceInfo | null =>
   find(devices, 'audiooutput', BLACKHOLE)
@@ -23,7 +31,7 @@ export const findMultiOutput = (devices: DeviceInfo[]): DeviceInfo | null =>
   find(devices, 'audiooutput', MULTI_OUTPUT)
 
 export const listPhysicalMics = (devices: DeviceInfo[]): DeviceInfo[] =>
-  devices.filter((d) => d.kind === 'audioinput' && !isAlias(d) && !BLACKHOLE.test(d.label))
+  devices.filter((d) => d.kind === 'audioinput' && !isAlias(d) && !BLACKHOLE.test(d.label) && !VIRTUAL_SUFFIX.test(d.label))
 
 export function defaultMic(devices: DeviceInfo[]): DeviceInfo | null {
   const mics = listPhysicalMics(devices)
@@ -54,3 +62,14 @@ export function deviceOptions(available: string[], selected: string): { value: s
   if (selected !== '' && !available.includes(selected)) opts.push({ value: selected, label: `${selected} (disconnected)` })
   return opts
 }
+
+export function monitorOptions(outputLabels: string[], selected: string): { value: string; label: string }[] {
+  const multi = outputLabels.filter((l) => /multi-output|\(aggregate\)/i.test(l))
+  const opts = [{ value: '', label: 'None' }, ...multi.map((l) => ({ value: l, label: l }))]
+  if (selected !== '' && !multi.includes(selected)) opts.push({ value: selected, label: `${selected} (disconnected)` })
+  return opts
+}
+
+// Music output choices: "System default" is dropped once a virtual device exists, unless it is the current selection.
+export const musicOutputOptions = (available: string[], selected: string): { value: string; label: string }[] =>
+  deviceOptions(available, selected).filter((o) => o.value !== '' || selected === '' || !available.some(isVirtualLabel))

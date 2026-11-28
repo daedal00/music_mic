@@ -60,9 +60,26 @@ npm run build && npm start     # or: npm run dev
 
 - Log into Spotify and YouTube Music in their tabs. Sessions persist in the `persist:music` partition across launches.
 - Header controls: master volume, **Duck** (drops music to 20% of master), **Mute**, and **Monitor** (music also goes to your headphones via the Multi-Output device).
+- **Status strip**: shows where audio goes ("Teams mic: ... | Music: ...") and what is still missing. A red `route-error` appears there when a player cannot be routed to the Music output.
 - Mic: choose the physical mic, set gain, mute it, and optionally enable **auto-duck**. Music ducks smoothly when the mic level goes above the threshold (dB) and recovers after a short hold. Auto-duck does nothing while the mic is muted.
-- **Local / Soundboard** tab: play local audio files. They go to the same sink as the web players.
-- **Music output** (BlackHole 2ch) and **Monitor output** (the Multi-Output device) are auto-detected and can be changed in the device settings row. The mic always goes to the Music output device.
+- **Local / Soundboard** tab: play local audio files. They go to the same sink as the web players. Use **Add tracks...** / **Add sounds...** to add files, the remove button on an item to drop it, or drag audio files onto the panel.
+- **Music output** (BlackHole 2ch) and **Monitor output** (a Multi-Output device) are auto-detected and can be changed in the device settings row. The mic always goes to the detected BlackHole, even if Music output is set to something else. In that case a warning says the music is not going to Teams.
+- **Monitor output** lists only Multi-Output devices. The Monitor toggle is disabled until one exists.
+- Settings (volume, devices, mic gain, Monitor, auto-duck and threshold) are saved in the app's localStorage (`musicMic.settings.v1`) and restored on launch. Mute and Duck are never saved.
+
+### Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Option+Shift+D | Toggle Duck (global, works while another app is focused) |
+| Ctrl+Option+Shift+M | Toggle Music mute (global) |
+| Ctrl+Option+Shift+K | Toggle Mic mute (global) |
+| Cmd+1 / Cmd+2 / Cmd+3 | Switch to Spotify / YouTube Music / Local (View menu) |
+| Cmd+W | Close the window (File menu) |
+
+Global shortcuts include Shift so they do not collide with VoiceOver's Ctrl+Option commands.
+
+If another app already owns a global shortcut, the app logs a warning and keeps running without it.
 
 ## Microsoft Teams
 
@@ -84,10 +101,20 @@ Do not monitor through Teams. Use the app's Monitor toggle to hear the music you
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | vitest unit tests (`tests/unit`) |
 | `npm run test:e2e` | Playwright `_electron` tests (`tests/e2e`); run `npm run build` first |
+| `npm run dist` | build and package an unsigned arm64 `.dmg` and `.zip` into `dist/` (electron-builder) |
+| `npm run check:device` | real-device check over CDP (see below); local only, not run in CI |
 
 Layout: `src/main` (main process), `src/preload` (host preload and `webview-preload`), `src/renderer` (React UI), `src/shared` (pure logic, no Electron imports).
 
 `MUSIC_MIC_E2E=1` is set by the e2e tests. It makes the webviews load `about:blank` instead of the real sites, adds Chromium's fake audio device and fake-UI switches (`use-fake-device-for-media-stream`, `use-fake-ui-for-media-stream`), allows device labels on localhost fixtures, and removes Playwright's `disable-component-update` switch so the Widevine component can load.
+
+### Packaging
+
+`npm run dist` produces an **unsigned** arm64 build (`identity: null`) using the castlabs Electron from `node_modules`. Widevine in a distributed build requires castlabs EVS VMP signing (`python3 -m castlabs_evs.vmp sign-pkg`), see https://github.com/castlabs/electron-releases/wiki/EVS. Signing is not implemented here. Unsigned apps need right-click > Open (or `xattr -cr "Music Mic.app"`) on first launch.
+
+### Device check
+
+`npm run check:device` launches the built app (building if `out/` is missing) with `--remote-debugging-port=9333` and checks on real hardware: mic active with no error and sinking to BlackHole, both Spotify and YouTube Music guests route a generated tone to BlackHole with no sink error, switching Music output to another device and back applies within 2s, the BlackHole loopback level rises while the tone plays, `route-status` mentions BlackHole with no `route-error`, the Spotify source reports `playing`, and a non-virtual Music output shows the warning while the mic stays on BlackHole. It restores your saved settings afterwards. It prints PASS/FAIL per check and exits non-zero on failure. Needs BlackHole 2ch and microphone permission; quit other running instances of the app first. CI runs `.github/workflows/ci.yml` (typecheck, unit, build, e2e, dist) and does not run this.
 
 ## Troubleshooting
 

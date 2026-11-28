@@ -2,7 +2,7 @@ import type * as React from 'react'
 
 declare global {
   interface Window {
-    musicMic: { e2e: boolean }
+    musicMic: { e2e: boolean; onHotkey: (cb: (name: string) => void) => () => void }
   }
   namespace JSX {
     interface IntrinsicElements {
