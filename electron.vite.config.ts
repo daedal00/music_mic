@@ -5,10 +5,11 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   main: {
-    build: { rollupOptions: { input: { index: resolve('src/main/index.ts') } } }
+    build: { minify: true, rollupOptions: { input: { index: resolve('src/main/index.ts') } } }
   },
   preload: {
     build: {
+      minify: true,
       rollupOptions: {
         input: {
           index: resolve('src/preload/index.ts'),
