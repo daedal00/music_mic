@@ -112,6 +112,17 @@ Layout: `src/main` (main process), `src/preload` (host preload and `webview-prel
 
 `npm run dist` produces an **unsigned** arm64 build (`identity: null`) using the castlabs Electron from `node_modules`. Widevine in a distributed build requires castlabs EVS VMP signing (`python3 -m castlabs_evs.vmp sign-pkg`), see https://github.com/castlabs/electron-releases/wiki/EVS. Signing is not implemented here. Unsigned apps need right-click > Open (or `xattr -cr "Music Mic.app"`) on first launch.
 
+### Releases
+
+CI (`.github/workflows/ci.yml`) packages every push and PR but never publishes; download the `.dmg`/`.zip` from the run's artifacts.
+To publish a release, bump `version` in `package.json`, commit, then push a matching tag:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+`.github/workflows/release.yml` checks that the tag matches `package.json`, runs the tests, and uploads the `.dmg` and `.zip` to a **draft** GitHub Release using the workflow's built-in `GITHUB_TOKEN` (no personal token needed). Review the draft on GitHub and publish it.
+
 ### Device check
 
 `npm run check:device` launches the built app (building if `out/` is missing) with `--remote-debugging-port=9333` and checks on real hardware: mic active with no error and sinking to BlackHole, both Spotify and YouTube Music guests route a generated tone to BlackHole with no sink error, switching Music output to another device and back applies within 2s, the BlackHole loopback level rises while the tone plays, `route-status` mentions BlackHole with no `route-error`, the Spotify source reports `playing`, and a non-virtual Music output shows the warning while the mic stays on BlackHole. It restores your saved settings afterwards. It prints PASS/FAIL per check and exits non-zero on failure. Needs BlackHole 2ch and microphone permission; quit other running instances of the app first. CI runs `.github/workflows/ci.yml` (typecheck, unit, build, e2e, dist) and does not run this.

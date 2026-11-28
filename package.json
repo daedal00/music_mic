@@ -65,6 +65,12 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Music Mic mixes your microphone with music into BlackHole for calls."
       }
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "daedal00",
+      "repo": "music_mic",
+      "releaseType": "draft"
     }
   }
 }
