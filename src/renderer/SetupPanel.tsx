@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react'
 import { setupStatus, type DeviceInfo } from '../shared/devices'
 import { BLACKHOLE_URL } from '../shared/urls'
 
-export function SetupPanel({ devices, onGrant }: { devices: DeviceInfo[]; onGrant: () => void }) {
+export function SetupPanel({ devices, onGrant, status }: { devices: DeviceInfo[]; onGrant: () => void; status: ReactNode }) {
   const s = setupStatus(devices)
-  const note = 'border-b border-neutral-700 px-3 py-1 text-sm text-amber-300'
+  const ok = s.labelsAvailable && s.blackhole
+  const note = 'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-neutral-700 px-3 py-1 text-sm'
   let body
   if (!s.labelsAvailable) {
     body = (
@@ -21,22 +23,17 @@ export function SetupPanel({ devices, onGrant }: { devices: DeviceInfo[]; onGran
         .
       </p>
     )
-  } else if (!s.multiOutput) {
-    body = (
-      <p data-testid="setup-monitor-hint">
-        To hear the music yourself, open Audio MIDI Setup and use Create Multi-Output Device (BlackHole 2ch + your headphones).
-      </p>
-    )
   } else {
     body = (
-      <p data-testid="setup-ok" className="text-emerald-400">
-        Setup looks good.
+      <p data-testid="setup-ok" className="text-neutral-400">
+        In Teams: Settings &gt; Devices &gt; Microphone = BlackHole 2ch, Speaker = your headphones.
       </p>
     )
   }
   return (
     <div data-testid="setup-panel" className={note}>
-      {body}
+      {status}
+      <div className={ok ? '' : 'text-amber-300'}>{body}</div>
     </div>
   )
 }

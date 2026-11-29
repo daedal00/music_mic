@@ -174,13 +174,14 @@ test.describe('sink routing', () => {
   })
 
   test('monitor toggle switches sink to the monitor select', async () => {
-    test.skip(labels.length < 2, 'needs two labelled audiooutputs')
-    await page.getByTestId('virtual-device-select').selectOption(labels[0])
-    await page.getByTestId('monitor-device-select').selectOption(labels[1])
+    const multi = labels.find((l) => /multi-output|\(aggregate\)/i.test(l))
+    test.skip(!multi || labels.length < 2, 'needs a Multi-Output device (monitor output is Multi-Output only)')
+    await page.getByTestId('virtual-device-select').selectOption(labels.find((l) => l !== multi)!)
+    await page.getByTestId('monitor-device-select').selectOption(multi!)
     await expect.poll(async () => (await local()).sinkId, { timeout: 5000 }).toBeTruthy()
     const virtualId = (await local()).sinkId
     await page.getByTestId('monitor-toggle').check()
-    await expect.poll(async () => (await local()).sinkLabel, { timeout: 5000 }).toBe(labels[1])
+    await expect.poll(async () => (await local()).sinkLabel, { timeout: 5000 }).toBe(multi)
     await expect.poll(async () => (await local()).sinkId, { timeout: 5000 }).not.toBe(virtualId)
     const monitorId = (await local()).sinkId
     expect(monitorId).toBeTruthy()

@@ -17,6 +17,8 @@ export interface LocalPlayer {
   addPads: (files: File[]) => void
   toggleTrack: (i: number) => void
   firePad: (i: number) => void
+  removeTrack: (i: number) => void
+  removePad: (i: number) => void
 }
 
 export interface LocalDebug {
@@ -124,6 +126,15 @@ export function useLocalPlayer(cfg: { sinkId: string; sinkLabel: string; volume:
     void t.el.play().catch(() => setPlayingIndex((p) => (p === i ? null : p)))
   }
 
+  const remove = (list: LocalItem[], set: typeof setTracks) => (i: number) => {
+    const item = list[i]
+    if (!item) return
+    item.el.pause()
+    URL.revokeObjectURL(item.url)
+    set((prev) => prev.filter((x) => x !== item))
+    if (list === tracks) setPlayingIndex((p) => (p === null || p === i ? null : p > i ? p - 1 : p))
+  }
+
   const firePad = (i: number) => {
     const p = pads[i]
     if (!p) return
@@ -150,5 +161,5 @@ export function useLocalPlayer(cfg: { sinkId: string; sinkLabel: string; volume:
     }
   }, [tracks, pads, playingIndex, sinkError])
 
-  return { tracks, pads, playingIndex, sinkError, addTracks: add(setTracks, true), addPads: add(setPads, false), toggleTrack, firePad, debug }
+  return { tracks, pads, playingIndex, sinkError, addTracks: add(setTracks, true), addPads: add(setPads, false), toggleTrack, firePad, removeTrack: remove(tracks, setTracks), removePad: remove(pads, setPads), debug }
 }

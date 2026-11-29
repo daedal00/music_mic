@@ -38,3 +38,18 @@ export const isPopupUrl = (s: string): boolean => httpsHostIn(POPUP_HOSTS, s) ||
 export const isGuestNavAllowed = (s: string): boolean => isSiteUrl(s) || isPopupUrl(s)
 
 export const BLACKHOLE_URL = 'https://existential.audio/blackhole/'
+
+// The host window is a single page: only its own index URL (ignoring hash/query, e.g. HMR) may be navigated to.
+export function isAllowedHostNavigation(target: string, indexUrl: string): boolean {
+  try {
+    const strip = (s: string): string => {
+      const u = new URL(s)
+      u.hash = ''
+      u.search = ''
+      return u.href
+    }
+    return strip(target) === strip(indexUrl)
+  } catch {
+    return false
+  }
+}

@@ -104,6 +104,10 @@ test('defaults: gain 100, unmuted, auto-duck off, threshold -40', async () => {
   expect(await page.getByTestId('mic-mute').getAttribute('aria-pressed')).toBe('false')
   await expect(page.getByTestId('auto-duck-toggle')).not.toBeChecked()
   expect(await page.getByTestId('auto-duck-threshold').inputValue()).toBe('-40')
+  await expect(page.getByTestId('auto-duck-threshold')).toBeDisabled()
+  await expect(page.getByTestId('mic-gain-readout')).toHaveText('100%')
+  await expect(page.getByTestId('threshold-readout')).toHaveText('-40 dB')
+  await expect(page.getByTestId('master-readout')).toHaveText('50%')
   const h = await host()
   expect(h.micGain).toBeCloseTo(1, 2)
   expect(h.autoDuck).toBe(false)
@@ -120,6 +124,7 @@ test('mic-gain 0 and mic-mute reflect in the host state', async () => {
   await expect.poll(async () => (await host()).micGain, { timeout: 3000 }).toBeCloseTo(1, 2)
   await page.getByTestId('mic-mute').click()
   await expect(page.getByTestId('mic-mute')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('mic-mute')).toHaveText('Unmute mic')
   await expect.poll(async () => (await host()).micGain, { timeout: 3000 }).toBe(0)
   await page.getByTestId('mic-mute').click()
   await expect(page.getByTestId('mic-mute')).toHaveAttribute('aria-pressed', 'false')
@@ -129,16 +134,21 @@ test('mic-gain 0 and mic-mute reflect in the host state', async () => {
 test.describe('auto-duck', () => {
   test('threshold -70 ducks guest media to 20% of master', async () => {
     await setRange('auto-duck-threshold', -70)
+    await expect(page.getByTestId('threshold-readout')).toHaveText('-70 dB')
     await page.getByTestId('auto-duck-toggle').check()
+    await expect(page.getByTestId('auto-duck-threshold')).toBeEnabled()
     await expect.poll(async () => (await host()).autoDuck, { timeout: 3000 }).toBe(true)
     await expect.poll(async () => (await host()).duckActive, { timeout: 5000 }).toBe(true)
     await expectVolumes(0.1)
+    await expect(page.getByTestId('duck-badge')).toBeVisible()
+    await expect(page.getByTestId('duck-badge')).toHaveText('Ducking')
   })
 
   test('mic-mute releases the duck after the hold back to master', async () => {
     await page.getByTestId('mic-mute').click()
     await expect.poll(async () => (await host()).duckActive, { timeout: 5000 }).toBe(false)
     await expectVolumes(0.5)
+    await expect(page.getByTestId('duck-badge')).toBeHidden()
     await page.getByTestId('mic-mute').click()
   })
 
@@ -146,28 +156,29 @@ test.describe('auto-duck', () => {
     await page.getByTestId('auto-duck-toggle').uncheck()
     await expect.poll(async () => (await host()).autoDuck, { timeout: 3000 }).toBe(false)
     await expect.poll(async () => (await host()).duckActive, { timeout: 5000 }).toBe(false)
+    const duckX = async () => (await page.getByTestId('duck-btn').boundingBox())!.x
+    const xBefore = await duckX()
+    await expect(page.getByTestId('duck-badge')).toHaveCount(1)
     await page.getByTestId('duck-btn').click()
     await expect.poll(async () => (await host()).duckActive, { timeout: 3000 }).toBe(true)
+    expect(await duckX()).toBe(xBefore)
     await expectVolumes(0.1)
+    await expect(page.getByTestId('duck-badge')).toBeVisible()
     await page.getByTestId('duck-btn').click()
     await expectVolumes(0.5)
+    await expect(page.getByTestId('duck-badge')).toBeHidden()
   })
 })
 
-test('mic AudioContext sink follows virtual-device-select', async () => {
-  const labels = await page.evaluate(async () => {
+const outputLabels = () =>
+  page.evaluate(async () => {
     const d = await navigator.mediaDevices.enumerateDevices()
     return d
       .filter((x) => x.kind === 'audiooutput' && x.label && x.deviceId !== 'default' && x.deviceId !== 'communications')
       .map((x) => x.label)
   })
-  test.skip(labels.length === 0, 'no labelled audiooutput on this machine')
-  await page.getByTestId('virtual-device-select').selectOption(labels[0])
-  await expect.poll(async () => (await host()).micSinkLabel, { timeout: 5000 }).toBe(labels[0])
-  expect((await host()).micContextSinkId).toBeTruthy()
-  await page.getByTestId('virtual-device-select').selectOption('')
-  await expect.poll(async () => (await host()).micSinkLabel, { timeout: 5000 }).toBe('')
-})
+const isMulti = (l: string) => /multi-output|\(aggregate\)/i.test(l)
+const isVirtual = (l: string) => /blackhole|loopback|vb-cable|soundflower/i.test(l) || /\(Virtual\)$/.test(l)
 
 test('mic never renders to the default output: System default => sink none', async () => {
   await page.getByTestId('virtual-device-select').selectOption('')
@@ -175,16 +186,83 @@ test('mic never renders to the default output: System default => sink none', asy
   expect((await host()).micContextSinkId).toBe('')
 })
 
-test('mic sink is not none when a real output is selected', async () => {
-  const labels = await page.evaluate(async () => {
-    const d = await navigator.mediaDevices.enumerateDevices()
-    return d
-      .filter((x) => x.kind === 'audiooutput' && x.label && x.deviceId !== 'default' && x.deviceId !== 'communications')
-      .map((x) => x.label)
-  })
-  test.skip(labels.length === 0, 'no labelled audiooutput on this machine')
-  await page.getByTestId('virtual-device-select').selectOption(labels[0])
-  await expect.poll(async () => (await host()).micSinkNone, { timeout: 5000 }).toBe(false)
+test('non-virtual Music output: mic sink none, warning shown', async () => {
+  const label = (await outputLabels()).find((l) => !isVirtual(l))
+  test.skip(!label, 'no non-virtual labelled audiooutput on this machine')
+  await page.getByTestId('virtual-device-select').selectOption(label!)
+  await expect.poll(async () => (await host()).micSinkNone, { timeout: 5000 }).toBe(true)
+  expect((await host()).micSinkLabel).toBe('')
+  await expect(page.getByTestId('music-output-warning')).toBeVisible()
+  await expect(page.getByTestId('music-output-warning')).toContainText('not to Teams')
+  await expect(page.getByTestId('music-output-warning')).toContainText(label!)
+  await page.getByTestId('virtual-device-select').selectOption('')
+})
+
+test('monitor output lists only None and Multi-Output devices', async () => {
+  const labels = await outputLabels()
+  const opts = await page.getByTestId('monitor-device-select').locator('option').evaluateAll((os) =>
+    (os as HTMLOptionElement[]).map((o) => ({ value: o.value, text: o.textContent ?? '' }))
+  )
+  expect(opts[0]).toEqual({ value: '', text: 'None' })
+  for (const o of opts.slice(1)) expect(isMulti(o.value)).toBe(true)
+  for (const l of labels.filter((x) => !isMulti(x))) expect(opts.map((o) => o.value)).not.toContain(l)
+})
+
+test('monitor toggle is disabled without a Multi-Output device and explains why', async () => {
+  const labels = await outputLabels()
+  test.skip(labels.some(isMulti), 'a Multi-Output device exists on this machine')
+  await expect(page.getByTestId('monitor-toggle')).toBeDisabled()
+  await expect(page.getByTestId('monitor-toggle')).toHaveAttribute('title', /Multi-Output Device/)
+})
+
+test('host window enforces a 760x560 minimum size', async () => {
+  const min = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMinimumSize())
+  expect(min).toEqual([760, 560])
+})
+
+test('level meter draws a threshold tick', async () => {
+  await expect(page.getByTestId('threshold-tick')).toHaveCount(1)
+})
+
+test('threshold tick uses the -70..0 dB meter scale and stays inside the meter', async () => {
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!
+  await setRange('auto-duck-threshold', -70)
+  await expect(page.getByTestId('threshold-readout')).toHaveText('-70 dB')
+  const m = await box('mic-level')
+  const t = await box('threshold-tick')
+  expect(t.x).toBeGreaterThanOrEqual(m.x - 0.5)
+  expect(t.x + t.width).toBeLessThanOrEqual(m.x + m.width + 0.5)
+  await setRange('auto-duck-threshold', -10)
+  await expect(page.getByTestId('threshold-readout')).toHaveText('-10 dB')
+  const t2 = await box('threshold-tick')
+  expect((t2.x - m.x) / m.width).toBeCloseTo(60 / 70, 1)
+  expect(Math.abs((t2.x - m.x) / m.width - 60 / 70)).toBeLessThan(0.03)
+  await setRange('auto-duck-threshold', -70)
+})
+
+test('master readout follows the master slider', async () => {
+  await page.getByTestId('master-volume').fill('50')
+  await expect(page.getByTestId('master-readout')).toHaveText('50%')
+})
+
+test('mic stays on BlackHole (or none) when Music goes to a non-virtual output', async () => {
+  const label = (await outputLabels()).find((l) => !isVirtual(l))
+  test.skip(!label, 'no non-virtual labelled audiooutput on this machine')
+  const bh = (await outputLabels()).find(isVirtual) ?? ''
+  await page.getByTestId('virtual-device-select').selectOption(label!)
+  await expect.poll(async () => (await host()).micSinkLabel, { timeout: 5000 }).toBe(bh)
+  expect((await host()).micSinkLabel).not.toBe(label)
+  await page.getByTestId('virtual-device-select').selectOption('')
+})
+
+test('virtual Music output: mic sink follows it, warning hidden', async () => {
+  const label = (await outputLabels()).find(isVirtual)
+  test.skip(!label, 'no virtual audiooutput on this machine')
+  await page.getByTestId('virtual-device-select').selectOption(label!)
+  await expect.poll(async () => (await host()).micSinkLabel, { timeout: 5000 }).toBe(label)
+  expect((await host()).micSinkNone).toBe(false)
+  expect((await host()).micContextSinkId).toBeTruthy()
+  await expect(page.getByTestId('music-output-warning')).toHaveCount(0)
   await page.getByTestId('virtual-device-select').selectOption('')
   await expect.poll(async () => (await host()).micSinkNone, { timeout: 5000 }).toBe(true)
 })
@@ -210,8 +288,7 @@ test('host window disables backgroundThrottling', async () => {
   expect(v).toBe(false)
 })
 
-test('setup panel reflects installed devices', async () => {
-  await expect(page.getByTestId('setup-panel')).toBeVisible()
+test('setup strip shows only blocking problems; no monitor hint', async () => {
   const s = await page.evaluate(async () => {
     const d = await navigator.mediaDevices.enumerateDevices()
     const has = (k: string, re: RegExp) => d.some((x) => x.kind === k && x.deviceId !== 'default' && x.deviceId !== 'communications' && re.test(x.label))
@@ -223,17 +300,18 @@ test('setup panel reflects installed devices', async () => {
   })
   expect(s.labels).toBe(true)
   await expect(page.getByTestId('grant-mic-btn')).toHaveCount(0)
+  await expect(page.getByTestId('setup-monitor-hint')).toHaveCount(0)
   if (!s.blackhole) {
+    await expect(page.getByTestId('setup-panel')).toBeVisible()
     const m = page.getByTestId('setup-blackhole-missing')
     await expect(m).toBeVisible()
     await expect(m).toContainText('brew install blackhole-2ch')
     await expect(m.locator('a[href="https://existential.audio/blackhole/"]')).toHaveCount(1)
     await expect(page.getByTestId('setup-ok')).toHaveCount(0)
-  } else if (!s.multi) {
-    await expect(page.getByTestId('setup-blackhole-missing')).toHaveCount(0)
-    await expect(page.getByTestId('setup-monitor-hint')).toBeVisible()
-    await expect(page.getByTestId('setup-monitor-hint')).toContainText(/Multi-Output/i)
   } else {
+    await expect(page.getByTestId('setup-blackhole-missing')).toHaveCount(0)
     await expect(page.getByTestId('setup-ok')).toBeVisible()
+    await expect(page.getByTestId('setup-ok')).toContainText('BlackHole 2ch')
+    await expect(page.getByTestId('setup-ok')).toContainText('In Teams')
   }
 })

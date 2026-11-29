@@ -90,8 +90,10 @@ test('duck ramps to 20% of master and releases', async () => {
 test('mute sets 0 and unmute restores', async () => {
   await page.getByTestId('mute-btn').click()
   await expectVolumes(0)
+  await expect(page.getByTestId('mute-btn')).toHaveText('Unmute')
   await page.getByTestId('mute-btn').click()
   await expectVolumes(0.5)
+  await expect(page.getByTestId('mute-btn')).toHaveText('Mute')
 })
 
 test('hook restores volume when the page changes it', async () => {
@@ -131,12 +133,13 @@ test.describe('sink routing', () => {
   })
 
   test('monitor toggle switches sink to the monitor select', async () => {
-    test.skip(labels.length < 2, 'needs two labelled audiooutputs')
-    await page.getByTestId('virtual-device-select').selectOption(labels[0])
-    await page.getByTestId('monitor-device-select').selectOption(labels[1])
+    const multi = labels.find((l) => /multi-output|\(aggregate\)/i.test(l))
+    test.skip(!multi || labels.length < 2, 'needs a Multi-Output device (monitor output is Multi-Output only)')
+    await page.getByTestId('virtual-device-select').selectOption(labels.find((l) => l !== multi)!)
+    await page.getByTestId('monitor-device-select').selectOption(multi!)
     await page.getByTestId('monitor-toggle').check()
-    await expect.poll(async () => (await state()).sinkLabel, { timeout: 5000 }).toBe(labels[1])
+    await expect.poll(async () => (await state()).sinkLabel, { timeout: 5000 }).toBe(multi)
     await page.getByTestId('monitor-toggle').uncheck()
-    await expect.poll(async () => (await state()).sinkLabel, { timeout: 5000 }).toBe(labels[0])
+    await expect.poll(async () => (await state()).sinkLabel, { timeout: 5000 }).toBe(labels.find((l) => l !== multi))
   })
 })

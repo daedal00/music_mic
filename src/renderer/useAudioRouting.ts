@@ -19,7 +19,18 @@ export interface AudioConfig {
   volume: number
 }
 
-export function useAudioRouting(r: Routing, webviews: RefObject<Electron.WebviewTag | null>[]): AudioConfig {
+export interface SourceState {
+  sinkError: string | null
+  sinkLabel: string | null
+  tracked: number
+  playing: boolean
+}
+
+export function useAudioRouting(
+  r: Routing,
+  webviews: RefObject<Electron.WebviewTag | null>[]
+): AudioConfig & { sources: (SourceState | null)[] } {
+  const [sources, setSources] = useState<(SourceState | null)[]>(() => webviews.map(() => null))
   const [factor, setFactor] = useState(1)
   const factorRef = useRef(1)
 
@@ -56,9 +67,11 @@ export function useAudioRouting(r: Routing, webviews: RefObject<Electron.Webview
     const cleanups = webviews.flatMap((ref) => {
       const el = ref.current
       if (!el) return []
+      const idx = webviews.indexOf(ref)
       const onReady = () => push(el)
       const onIpc = (e: Electron.IpcMessageEvent) => {
         if (e.channel === 'audio-config-request') push(el)
+        if (e.channel === 'audio-state') setSources((prev) => prev.map((s, i) => (i === idx ? (e.args[0] as SourceState) : s)))
       }
       el.addEventListener('dom-ready', onReady)
       el.addEventListener('ipc-message', onIpc)
@@ -73,5 +86,5 @@ export function useAudioRouting(r: Routing, webviews: RefObject<Electron.Webview
   useEffect(() => {
     ready.current.forEach((el) => push(el, cfg))
   }, [cfg.sinkLabel, cfg.volume])
-  return cfg
+  return { ...cfg, sources }
 }
