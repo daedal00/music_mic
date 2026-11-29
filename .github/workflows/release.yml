@@ -32,7 +32,17 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:e2e
-      - name: Package and publish draft release
+      - name: Log in to castlabs EVS
+        run: |
+          python3 -m pip install --upgrade castlabs-evs
+          python3 -m castlabs_evs.account reauth
+        env:
+          EVS_NO_ASK: '1'
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+      - name: Package, VMP-sign and publish draft release
         run: npx electron-builder --publish always
         env:
+          VMP_SIGN: '1'
+          EVS_NO_ASK: '1'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

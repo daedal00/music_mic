@@ -101,7 +101,8 @@ Do not monitor through Teams. Use the app's Monitor toggle to hear the music you
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | vitest unit tests (`tests/unit`) |
 | `npm run test:e2e` | Playwright `_electron` tests (`tests/e2e`); run `npm run build` first |
-| `npm run dist` | build and package an unsigned arm64 `.dmg` and `.zip` into `dist/` (electron-builder) |
+| `npm run dist` | build and package an arm64 `.dmg` and `.zip` into `dist/` without VMP signing (electron-builder) |
+| `npm run dist:signed` | same, plus castlabs EVS VMP signing so Spotify plays in the packaged app (see Packaging) |
 | `npm run check:device` | real-device check over CDP (see below); local only, not run in CI |
 
 Layout: `src/main` (main process), `src/preload` (host preload and `webview-preload`), `src/renderer` (React UI), `src/shared` (pure logic, no Electron imports).
@@ -110,7 +111,18 @@ Layout: `src/main` (main process), `src/preload` (host preload and `webview-prel
 
 ### Packaging
 
-`npm run dist` produces an **unsigned** arm64 build (`identity: null`) using the castlabs Electron from `node_modules`. Widevine in a distributed build requires castlabs EVS VMP signing (`python3 -m castlabs_evs.vmp sign-pkg`), see https://github.com/castlabs/electron-releases/wiki/EVS. Signing is not implemented here. Unsigned apps need right-click > Open (or `xattr -cr "Music Mic.app"`) on first launch.
+`npm run dist` produces an arm64 build using the castlabs Electron from `node_modules`, ad-hoc code signed (`identity: "-"`, no Apple Developer ID). Without VMP signing, Spotify will not play in it: the castlabs binary only carries a development VMP certificate.
+
+`npm run dist:signed` adds castlabs EVS VMP signing (production Widevine, free) through the `afterPack` hook in `scripts/vmp-sign.cjs`. It runs `sign-pkg` and `verify-pkg` before the ad-hoc code signature, as macOS requires. One-time setup (see https://github.com/castlabs/electron-releases/wiki/EVS):
+
+```sh
+python3 -m pip install --upgrade castlabs-evs
+python3 -m castlabs_evs.account signup     # e-mail confirmation code; later machines: account reauth
+```
+
+EVS tokens expire monthly; the hook prompts for your password when they do (or run `python3 -m castlabs_evs.account reauth`).
+
+The app is not notarized, so on first launch use right-click > Open (or `xattr -cr "Music Mic.app"`).
 
 ### Releases
 
@@ -121,7 +133,14 @@ To publish a release, bump `version` in `package.json`, commit, then push a matc
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-`.github/workflows/release.yml` checks that the tag matches `package.json`, runs the tests, and uploads the `.dmg` and `.zip` to a **draft** GitHub Release using the workflow's built-in `GITHUB_TOKEN` (no personal token needed). Review the draft on GitHub and publish it.
+`.github/workflows/release.yml` checks that the tag matches `package.json`, runs the tests, VMP-signs the app, and uploads the `.dmg` and `.zip` to a **draft** GitHub Release using the workflow's built-in `GITHUB_TOKEN` (no personal token needed). Review the draft on GitHub and publish it.
+
+Signing needs two repository secrets with your EVS credentials (a release fails without them; CI builds stay unsigned):
+
+```sh
+gh secret set EVS_ACCOUNT_NAME
+gh secret set EVS_PASSWD
+```
 
 ### Device check
 

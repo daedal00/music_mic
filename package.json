@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "dist": "npm run build && electron-builder --publish never",
-    "check:device": "node scripts/device-check.mjs"
+    "check:device": "node scripts/device-check.mjs",
+    "dist:signed": "VMP_SIGN=1 npm run dist"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
@@ -59,18 +60,20 @@
           ]
         }
       ],
-      "identity": null,
+      "identity": "-",
       "icon": "build/icon.icns",
       "category": "public.app-category.music",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Music Mic mixes your microphone with music into BlackHole for calls."
-      }
+      },
+      "hardenedRuntime": false
     },
     "publish": {
       "provider": "github",
       "owner": "daedal00",
       "repo": "music_mic",
       "releaseType": "draft"
-    }
+    },
+    "afterPack": "scripts/vmp-sign.cjs"
   }
 }
