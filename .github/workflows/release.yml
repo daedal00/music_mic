@@ -32,6 +32,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:e2e
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Log in to castlabs EVS
         run: |
           python3 -m pip install --upgrade castlabs-evs
